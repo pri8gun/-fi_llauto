@@ -11,7 +11,7 @@ public class MainActivity extends Activity {
  @Override public void onCreate(Bundle b) {
  super.onCreate(b);
  LinearLayout l=new LinearLayout(this); l.setOrientation(1); l.setPadding(28,36,28,28); setContentView(l);
- TextView title=new TextView(this); title.setText("SmartSubmit LIVE — 1.1\nBattery: keep Optimized."); title.setTextSize(22); l.addView(title);
+ TextView title=new TextView(this); title.setText("SmartSubmit LIVE — 1.2\nBattery: keep Optimized."); title.setTextSize(22); l.addView(title);
  name=new EditText(this); name.setHint("Worker name"); name.setSingleLine(); name.setText(getPreferences(0).getString("name","")); l.addView(name);
  status=new TextView(this); l.addView(status);
  button(l,"Allow exact alarms",()->{if(Build.VERSION.SDK_INT>=31 && !getSystemService(AlarmManager.class).canScheduleExactAlarms()) startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+getPackageName())));});
