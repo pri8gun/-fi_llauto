@@ -8,40 +8,36 @@ import java.time.*;
 import java.time.format.DateTimeFormatter;
 
 public class TestService extends Service {
- Handler h=new Handler(Looper.getMainLooper()); WebView web; PowerManager.WakeLock lock; boolean done; String values; boolean live; boolean manual; String day; boolean clicked;
+ Handler h=new Handler(Looper.getMainLooper()); WebView web; PowerManager.WakeLock lock; boolean done; String values; boolean live; boolean manual; String day; boolean clicked; int reloads; int fillRounds; String loadError="";
  NotificationManager nm; static final String URL="https://app.smartsheet.com/b/form/2bc79c969d504a948791cb84fcf751e7";
  @Override public IBinder onBind(Intent i){return null;}
  Notification notice(String s){return new Notification.Builder(this,"test").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(live?"SmartSubmit LIVE":"SmartSubmit TEST").setContentText(s).setStyle(new Notification.BigTextStyle().bigText(s)).build();}
  @Override public int onStartCommand(Intent i,int flags,int id){
  if(web!=null)return START_NOT_STICKY;
  nm=getSystemService(NotificationManager.class);nm.createNotificationChannel(new NotificationChannel("test","SmartSubmit tests",NotificationManager.IMPORTANCE_HIGH));startForeground(1,notice("Processing form"));
- lock=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"smartsubmit:test");lock.acquire(90000);
+ lock=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"smartsubmit:test");lock.acquire(180000);
  manual=i!=null&&i.getBooleanExtra("manual",false); live=manual||(i!=null&&i.getBooleanExtra("live",false)); day=LocalDate.now(ZoneId.of("America/Vancouver")).toString(); if(live&&((!manual&&(!Schedule.allowed(this)||!Schedule.window()))||getSharedPreferences("test",0).getString("attempt","").equals(day))){finish("BLOCKED: already attempted or outside schedule; check result");return START_NOT_STICKY;} String name=getSharedPreferences("test",0).getString("name","");
  if(name.isEmpty()){finish("FAIL: name missing");return START_NOT_STICKY;}
  String date=LocalDate.now(ZoneId.of("America/Vancouver")).format(DateTimeFormatter.ofPattern("MM/dd/yyyy"));
  values=new JSONArray(java.util.Arrays.asList(name,"Dayshift","Craft","Mechanical","7:30",date)).toString();
  web=new WebView(this);web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);
- web.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return !("https".equals(r.getUrl().getScheme())&&"app.smartsheet.com".equals(r.getUrl().getHost()));}});
- web.loadUrl(URL);h.postDelayed(()->poll(0),3000);h.postDelayed(()->finish(clicked?"UNKNOWN: check Smartsheet manually; retry blocked":"FAIL: timeout"),75000);
+ web.setWebViewClient(new WebViewClient(){@Override public void onReceivedError(WebView v,WebResourceRequest r,WebResourceError e){if(r.isForMainFrame())loadError="Network error "+e.getErrorCode();} @Override public void onReceivedHttpError(WebView v,WebResourceRequest r,WebResourceResponse e){if(r.isForMainFrame())loadError="HTTP "+e.getStatusCode();} @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return !("https".equals(r.getUrl().getScheme())&&"app.smartsheet.com".equals(r.getUrl().getHost()));}});
+ web.loadUrl(URL);h.postDelayed(()->poll(0),3000);h.postDelayed(()->finish(clicked?"UNKNOWN: check Smartsheet manually; retry blocked":"FAIL: timeout"),165000);
  return START_NOT_STICKY;
  }
- void poll(int attempt){if(done)return;if(attempt>20){finish("FAIL: form fields unavailable");return;}
- web.evaluateJavascript("(function(){return document.querySelectorAll('input[type=text]').length})()",r->{if(done)return;if(!r.matches("[0-9]+")||Integer.parseInt(r)<6){h.postDelayed(()->poll(attempt+1),2000);return;}fill();});}
+ void poll(int attempt){if(done)return;if(attempt>22){if(reloads++==0){web.reload();h.postDelayed(()->poll(0),4000);}else finish("FAIL: form fields unavailable; "+loadError);return;}
+ web.evaluateJavascript("(function(){return document.querySelectorAll('[role=combobox]').length>=2?document.querySelectorAll('input[type=text]').length:0})()",r->{if(done)return;if(r==null||!r.matches("[0-9]+")||Integer.parseInt(r)<6){h.postDelayed(()->poll(attempt+1),2000);return;}fill();});}
  void fill(){
  String js="(function(){document.addEventListener('submit',e=>{if(!window.__smartSubmitAllowed){e.preventDefault();e.stopImmediatePropagation();}},true);const v="+values+";const a=document.querySelectorAll('input[type=text]');const s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;for(const i of [0,3,4,5]){const e=a[i];e.focus();s.call(e,v[i]);for(const t of ['input','change'])e.dispatchEvent(new Event(t,{bubbles:true}));e.blur();}return true;})()";
  web.evaluateJavascript(js,r->h.postDelayed(()->selectCombo(0,0),400));
  }
  void selectCombo(int index,int attempt){
- if(done)return;if(index>=2){h.postDelayed(()->verify(),1000);return;}
+ if(done)return;if(index>=2){h.postDelayed(()->verify(),1500);return;}
  String target=index==0?"Dayshift":"Craft";
- if(attempt==0){
- String js="(function(){const c=document.querySelectorAll('[role=combobox]')["+index+"];if(!c)return false;const e=c.matches('input')?c:(c.querySelector('input')||c);e.focus();e.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));e.click();return true;})()";
- web.evaluateJavascript(js,r->h.postDelayed(()->selectCombo(index,1),500));return;
+ String js="(function(){const t="+JSONObject.quote(target)+";const c=document.querySelectorAll('[role=combobox]')["+index+"];if(!c)return 'missing';const norm=x=>(x||'').trim();if(norm(c.innerText)===t)return 'selected';const e=c.matches('input')?c:(c.querySelector('input')||c);const opts=Array.from(document.querySelectorAll('[role=option],[role=listbox] li,[role=listbox] div'));const o=opts.find(x=>norm(x.textContent)===t&&x.getClientRects().length);if(o){o.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));o.dispatchEvent(new MouseEvent('mouseup',{bubbles:true}));o.click();return 'clicked';}if("+attempt+"%5===0){e.focus();e.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));e.click();if(e!==c&&c.getAttribute('aria-expanded')!=='true')c.click();}return 'waiting';})()";
+ web.evaluateJavascript(js,r->{if(done)return;if("\"selected\"".equals(r)){h.postDelayed(()->selectCombo(index+1,0),500);}else if(attempt>=24){h.postDelayed(()->selectCombo(index+1,0),500);}else h.postDelayed(()->selectCombo(index,attempt+1),650);});
  }
- String js="(function(){const t="+JSONObject.quote(target)+";const opts=Array.from(document.querySelectorAll('[role=option],[role=listbox] li,[role=listbox] div'));const e=opts.find(x=>x.textContent.trim()===t&&x.getClientRects().length);if(e){e.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));e.dispatchEvent(new MouseEvent('mouseup',{bubbles:true}));e.click();return true;}return false;})()";
- web.evaluateJavascript(js,r->{if(done)return;if("true".equals(r)||attempt>=8){h.postDelayed(()->selectCombo(index+1,0),500);}else{h.postDelayed(()->selectCombo(index,attempt+1),400);}});
- }
- void verify(){if(done)return;web.evaluateJavascript("(function(){const a=document.querySelectorAll('input[type=text]');const c=document.querySelectorAll('[role=combobox]');return [a[0]?.value.trim(),c[0]?.innerText.trim(),c[1]?.innerText.trim(),a[3]?.value.trim(),a[4]?.value.trim(),a[5]?.value.trim()];})()",r->{try{JSONArray actual=new JSONArray(r), expected=new JSONArray(values);boolean ok=true;for(int j=0;j<6;j++)ok &= expected.getString(j).equals(actual.optString(j));String[] labels={"Name","Dayshift","Craft","Mechanical","Time","Date"}; StringBuilder report=new StringBuilder(ok?"PASS: all 6 fields match; no Submit":"FAIL: field mismatch; no Submit"); for(int j=0;j<6;j++){report.append("\n").append(labels[j]).append(": ").append(expected.getString(j).equals(actual.optString(j))?"OK":(j==0?"MISMATCH (name hidden)":"expected "+expected.getString(j)+", got "+actual.optString(j)));} if(ok&&live){submit();}else finish(report.toString());}catch(Exception e){finish("FAIL: cannot verify fields");}});}
+ void verify(){if(done)return;web.evaluateJavascript("(function(){const a=document.querySelectorAll('input[type=text]');const c=document.querySelectorAll('[role=combobox]');return [a[0]?.value.trim(),c[0]?.innerText.trim(),c[1]?.innerText.trim(),a[3]?.value.trim(),a[4]?.value.trim(),a[5]?.value.trim()];})()",r->{try{JSONArray actual=new JSONArray(r), expected=new JSONArray(values);boolean ok=true;for(int j=0;j<6;j++)ok &= expected.getString(j).equals(actual.optString(j));String[] labels={"Name","Dayshift","Craft","Mechanical","Time","Date"}; StringBuilder report=new StringBuilder(ok?"PASS: all 6 fields match; no Submit":"FAIL: field mismatch; no Submit"); for(int j=0;j<6;j++){report.append("\n").append(labels[j]).append(": ").append(expected.getString(j).equals(actual.optString(j))?"OK":(j==0?"MISMATCH (name hidden)":"expected "+expected.getString(j)+", got "+actual.optString(j)));} if(!ok&&fillRounds++==0){h.postDelayed(()->fill(),1000);return;}if(ok&&live){submit();}else finish(report.toString());}catch(Exception e){finish("FAIL: cannot verify fields");}});}
  void submit(){
  if(done||(!manual&&(!Schedule.allowed(this)||!Schedule.window()))||!day.equals(LocalDate.now(Schedule.Z).toString())){finish("FAIL: outside schedule");return;}
  android.content.SharedPreferences p=getSharedPreferences("test",0);
