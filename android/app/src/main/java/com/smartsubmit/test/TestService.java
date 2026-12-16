@@ -29,7 +29,7 @@ public class TestService extends Service {
  web.evaluateJavascript("(function(){return document.querySelectorAll('input[type=text]').length})()",r->{if(done)return;if(r==null||!r.matches("[0-9]+")||Integer.parseInt(r)<6){h.postDelayed(()->poll(attempt+1),2000);return;} snapshot("Before fill",()->{if(bookmarklet)fillBookmarklet();else fill();});});}
  void snapshot(String stage,Runnable next){
  if(done)return;
- web.evaluateJavascript("(function(){const c=Array.from(document.querySelectorAll('[role=combobox]'));const a=Array.from(document.querySelectorAll('input[type=text]'));const norm=x=>(x||'').trim();return {inputs:a.length,combos:c.map(x=>({tag:x.tagName,expanded:x.getAttribute('aria-expanded'),text:norm(x.innerText),content:norm(x.textContent),value:x.value||'',input:x.querySelector('input')?.value||''})),options:Array.from(document.querySelectorAll('[role=option],[role=listbox] li,[role=listbox] div')).filter(x=>x.getClientRects().length).slice(0,16).map(x=>norm(x.textContent))};})()",r->{if(done)return;log.append("\n").append(stage).append(": ").append(r);next.run();});
+ web.evaluateJavascript("(function(){const c=Array.from(document.querySelectorAll('[role=combobox]'));const a=Array.from(document.querySelectorAll('input[type=text]'));const name=a[0]?.value||'';const clean=x=>{let v=(x||'').trim();if(name)v=v.split(name).join('[name]');return v.slice(0,200)};const describe=x=>({tag:x.tagName,cls:clean(x.className&&typeof x.className==='string'?x.className:''),role:x.getAttribute('role'),selected:x.getAttribute('aria-selected'),label:clean(x.getAttribute('aria-label')),title:clean(x.getAttribute('title')),text:clean(x.innerText),value:x.matches('input')?clean(x.value):''});return {inputs:a.length,combos:c.map(x=>{let p=x;const chain=[];for(let n=0;n<4&&p;n++,p=p.parentElement){if(n>0&&p.querySelectorAll('[role=combobox]').length>1)break;chain.push({...describe(p),children:Array.from(p.children).slice(0,10).map(describe)});}return {expanded:x.getAttribute('aria-expanded'),chain};}),options:Array.from(document.querySelectorAll('[role=option]')).map(x=>({text:clean(x.textContent),selected:x.getAttribute('aria-selected')})),submitDisabled:Array.from(document.querySelectorAll('button')).find(x=>clean(x.innerText)==='Submit')?.disabled};})()",r->{if(done)return;log.append("\n").append(stage).append(": ").append(r);next.run();});
  }
  void fillBookmarklet(){
  // Exact Firefox events and ordering; use the local name instead of publishing it.
@@ -41,7 +41,7 @@ public class TestService extends Service {
  web.evaluateJavascript(js,r->h.postDelayed(()->selectCombo(0,0),400));
  }
  void selectCombo(int index,int attempt){
- if(done)return;if(index>=2){h.postDelayed(()->verify(),1000);return;}
+ if(done)return;if(index>=2){h.postDelayed(()->snapshot("Final DOM",()->verify()),1000);return;}
  String target=index==0?"Dayshift":"Craft";
  if(attempt==0){
  String js="(function(){const c=document.querySelectorAll('[role=combobox]')["+index+"];if(!c)return false;const e=c.matches('input')?c:(c.querySelector('input')||c);e.focus();e.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));e.click();return true;})()";
