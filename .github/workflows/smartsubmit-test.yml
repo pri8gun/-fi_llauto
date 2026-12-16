@@ -2,9 +2,6 @@ name: SmartSubmit diagnostic APK
 on:
   push:
     branches: [smartsubmit-diagnostic]
-    paths:
-      - 'android/**'
-      - '.github/workflows/smartsubmit-test.yml'
   workflow_dispatch:
 permissions:
   contents: read
